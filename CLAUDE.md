@@ -11,6 +11,11 @@ The goal is a reproducible, portfolio-quality research repository.
 Read `PROTOCOL.md` before making any change that affects data, training or evaluation.
 The protocol is the source of truth. If a request conflicts with it, stop and say so.
 
+Also read `docs/DATA_AUDIT.md` before writing any data-preparation code (deduplication,
+splitting, Figshare matching, image loading). It records what the exploratory data audit
+found (duplicates, Kaggle/Figshare overlap, file formats) and the open decisions.
+Its numbers are exploratory, not results: recompute them in a logged script.
+
 ## Non-negotiable rules
 
 1. **One split for everything.** All models read the split files in `data/splits/`.
