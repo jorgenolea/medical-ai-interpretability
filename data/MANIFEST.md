@@ -55,9 +55,9 @@ SHA-256 per file:
 | Source | Google Drive link in the MedViT README: https://github.com/Omid-Nejati/MedViT |
 | Pretraining data | ImageNet-1K, 224×224 (per the MedViT README) |
 | Licence | MIT (MedViT repository) |
-| Download date | |
+| Download date | 2026-11-30 |
 | S3 location | `weights/MedViT_base.pth` |
-| SHA-256 | |
+| SHA-256 | 7788e3e92bab650e98d1ab25807de023c103924a52b106e680f1b639a5fef5db |
 
 ## External code
 
