@@ -1,0 +1,67 @@
+# Data preparation and preprocessing configuration.
+# All parameters are read from this file (CLAUDE.md rule 5).
+# See PROTOCOL.md Sections 2, 3, 4, and 8.
+
+paths:
+  kaggle_root: "~/downloads/kaggle_brain_tumor_mri"
+  figshare_root: "~/downloads/figshare_cheng2015"
+  # Final frozen split (PROTOCOL.md Section 3.6); do not write until MLflow logging is active.
+  split_csv: "data/splits/split_v1.csv"
+  # Draft split path for unlogged local test runs.
+  draft_split_csv: "data/splits/split_draft.csv"
+  figshare_matches_csv: "data/splits/figshare_matches_v1.csv"
+  # Committed CSV logs of inspected pairs (no images committed; CLAUDE.md security/data rule).
+  phash_inspection_csv: "docs/phash_inspection.csv"
+  figshare_disagreements_csv: "docs/figshare_disagreements.csv"
+  # Git-ignored folder for visual contact sheets and overlay sheets.
+  inspection_images_dir: "results/data_inspection"
+
+classes:
+  - glioma
+  - meningioma
+  - notumor
+  - pituitary
+
+deduplication:
+  phash_size: 8  # 64-bit perceptual hash
+  # Threshold T to be set after visual inspection of Kaggle pairs (PROTOCOL.md Section 3.2).
+  phash_threshold: null
+  inspection_buckets:
+    - [0, 0]
+    - [1, 2]
+    - [3, 4]
+    - [5, 6]
+    - [7, 8]
+    - [9, 10]
+  pairs_per_bucket: 12
+
+splitting:
+  seed: 0
+  ratios:
+    train: 0.70
+    val: 0.15
+    test: 0.15
+
+preprocessing:
+  image_size: 224
+  resize_policy: "pad"  # centered zero RGB (black) padding to square before resize
+  bilateral_filter:
+    d: 2
+    sigma_color: 50
+    sigma_space: 50
+  colormap: "BONE"
+  normalization:
+    divide_by: 255.0
+    mean: 0.5
+    std: 0.5
+
+figshare:
+  # Label codes in Cheng et al. (2015) .mat files (mapped by name, never by position).
+  label_map:
+    1: "meningioma"
+    2: "glioma"
+    3: "pituitary"
+  transpose: true
+  # Match threshold and ambiguity policy to be set after user approval.
+  match_threshold: null
+  overlay_sample_size: 20

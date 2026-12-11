@@ -20,6 +20,7 @@ dependencies:
       - opencv-python-headless
       - pillow
       - imagehash
+      - h5py
       - pyyaml
       - tqdm
       - mlflow
