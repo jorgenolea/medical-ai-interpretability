@@ -25,8 +25,8 @@ classes:
 
 deduplication:
   phash_size: 8  # 64-bit perceptual hash
-  # Threshold T to be set after visual inspection of Kaggle pairs (PROTOCOL.md Section 3.2).
-  phash_threshold: null
+  # Threshold T chosen after visual inspection of Kaggle pairs (PROTOCOL.md Section 3.2).
+  phash_threshold: 2
   inspection_max_distance: 10
   pairs_per_distance: 20
   extra_pairs_by_distance:

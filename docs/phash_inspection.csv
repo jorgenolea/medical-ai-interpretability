@@ -209,3 +209,4 @@ d06_62,Training/pituitary/Tr-pi_34.jpg,Training/pituitary/Tr-pi_549.jpg,6,,
 d06_63,Training/pituitary/Tr-pi_726.jpg,Training/pituitary/Tr-pi_809.jpg,6,,
 d06_64,Testing/meningioma/Te-me_133.jpg,Testing/meningioma/Te-me_98.jpg,6,,
 d06_65,Testing/notumor/Te-no_1.jpg,Testing/notumor/Te-no_279.jpg,6,,
+SUMMARY,,,2,T=2,"Distance-2 pairs show the same brain and slice, differing only in brightness or size. Distance-4 pairs look like different images on visual review. T = 2 groups the variants and avoids merging different scans."
