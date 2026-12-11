@@ -29,7 +29,8 @@ split is not possible. This is stated as a limitation in all reporting.
 
 ## 3. Deduplication and splitting
 
-1. Compute a perceptual hash (pHash) for every image.
+1. Compute a perceptual hash (pHash) for every image. pHash is computed on the
+   grayscale image as read, before preprocessing.
 2. Treat two images as duplicates if their Hamming distance is at most a threshold *T*.
    *T* is chosen once by manually inspecting candidate pairs, and documented with examples.
 3. Group duplicates into clusters. All images in a cluster go to the same split.
@@ -43,8 +44,15 @@ split is not possible. This is stated as a limitation in all reporting.
 ## 4. Preprocessing and augmentation
 
 - Read as grayscale, bilateral filter (d=2, sigmaColor=50, sigmaSpace=50),
-  `COLORMAP_BONE`, convert to RGB, resize to 224×224, normalise with mean 0.5 and std 0.5.
-  Applied identically to all splits.
+  `COLORMAP_BONE`, convert to RGB, pad non-square images to square with centered zero
+  RGB (black) padding applied after the colormap, resize to 224×224, divide by 255 to
+  get [0, 1], then normalise with mean 0.5 and std 0.5. Applied identically to all splits.
+- Figshare tumor masks (Section 8) are transposed to match Kaggle orientation, then
+  padded to square with zeros and resized to 224×224 using nearest-neighbour
+  interpolation, with the same geometric steps as the images. A mask is used in
+  Section 8 only if an overlay check, judged by the researcher, confirms it aligns
+  with the tumour in the matched Kaggle image. Pass/fail is recorded per pair, and
+  failed pairs are excluded and counted.
 - Training augmentation only: random horizontal flip, random rotation (±15°),
   random resized crop (scale 0.8–1.0).
 - Vertical flips are not used, because they produce anatomically implausible images.
