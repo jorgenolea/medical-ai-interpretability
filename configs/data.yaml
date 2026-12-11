@@ -12,6 +12,7 @@ paths:
   figshare_matches_csv: "data/splits/figshare_matches_v1.csv"
   # Committed CSV logs of inspected pairs (no images committed; CLAUDE.md security/data rule).
   phash_inspection_csv: "docs/phash_inspection.csv"
+  phash_summary_csv: "docs/phash_distance_summary.csv"
   figshare_disagreements_csv: "docs/figshare_disagreements.csv"
   # Git-ignored folder for visual contact sheets and overlay sheets.
   inspection_images_dir: "results/data_inspection"
@@ -26,14 +27,8 @@ deduplication:
   phash_size: 8  # 64-bit perceptual hash
   # Threshold T to be set after visual inspection of Kaggle pairs (PROTOCOL.md Section 3.2).
   phash_threshold: null
-  inspection_buckets:
-    - [0, 0]
-    - [1, 2]
-    - [3, 4]
-    - [5, 6]
-    - [7, 8]
-    - [9, 10]
-  pairs_per_bucket: 12
+  inspection_max_distance: 10
+  pairs_per_distance: 20
 
 splitting:
   seed: 0
