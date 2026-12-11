@@ -51,13 +51,22 @@ def test_cluster_from_pairs_keeps_chains_together() -> None:
     assert len({cids[0], cids[3], cids[4]}) == 3
 
 
-def test_summarize_candidate_thresholds_tracks_largest_cluster() -> None:
+def test_summarize_candidate_thresholds_tracks_cluster_metrics(tmp_path: Path) -> None:
+    records = [
+        ImageRecord("Training/glioma/0.jpg", tmp_path / "0.jpg", "glioma", "Training"),
+        ImageRecord("Testing/glioma/1.jpg", tmp_path / "1.jpg", "glioma", "Testing"),
+        ImageRecord("Training/glioma/2.jpg", tmp_path / "2.jpg", "glioma", "Training"),
+        ImageRecord("Testing/glioma/3.jpg", tmp_path / "3.jpg", "glioma", "Testing"),
+    ]
     counts = {0: 1, 1: 1, 2: 0}
     pairs_by_dist = {0: [(0, 1)], 1: [(1, 2)], 2: []}
-    rows = summarize_candidate_thresholds(4, counts, pairs_by_dist, max_distance=2)
+    rows = summarize_candidate_thresholds(records, counts, pairs_by_dist, max_distance=2)
     assert rows[0]["largest_cluster_size"] == 2
+    assert rows[0]["largest_cluster_share"] == 0.5
+    assert rows[0]["cross_folder_clusters"] == 1
     assert rows[1]["largest_cluster_size"] == 3
-    assert rows[2]["largest_cluster_size"] == 3
+    assert rows[1]["largest_cluster_share"] == 0.75
+    assert rows[1]["cross_folder_clusters"] == 1
     assert rows[1]["cumulative_pairs_le_T"] == 2
 
 
@@ -75,10 +84,17 @@ def test_sample_pairs_reproducible_and_includes_cross_and_same_folder(tmp_path: 
         1: [(0, 1), (0, 2), (1, 2), (0, 4), (1, 5), (2, 6)],
     }
 
-    s1 = sample_pairs_for_inspection(records, pairs_by_dist, 1, pairs_per_distance=4, seed=0)
-    s2 = sample_pairs_for_inspection(records, pairs_by_dist, 1, pairs_per_distance=4, seed=0)
+    s1, e1 = sample_pairs_for_inspection(
+        records, pairs_by_dist, 1, pairs_per_distance=4, seed=0, extra_pairs_by_distance={1: 2}
+    )
+    s2, e2 = sample_pairs_for_inspection(
+        records, pairs_by_dist, 1, pairs_per_distance=4, seed=0, extra_pairs_by_distance={1: 2}
+    )
     assert s1 == s2
+    assert e1 == e2
     assert len(s1) == 4
+    assert len(e1[1]) == 2
+    assert e1[1][0]["pair_id"] == "d01_05"
     splits_seen = {
         (r["path_a"].split("/")[0], r["path_b"].split("/")[0]) for r in s1  # type: ignore[union-attr]
     }

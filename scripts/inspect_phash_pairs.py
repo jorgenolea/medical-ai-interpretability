@@ -92,6 +92,8 @@ def main() -> None:
     phash_size = int(cfg["deduplication"]["phash_size"])
     max_distance = int(cfg["deduplication"]["inspection_max_distance"])
     pairs_per_distance = int(cfg["deduplication"]["pairs_per_distance"])
+    extra_pairs_raw = cfg["deduplication"].get("extra_pairs_by_distance") or {}
+    extra_pairs_by_distance = {int(k): int(v) for k, v in extra_pairs_raw.items()}
     seed = int(cfg["splitting"]["seed"])
 
     inspection_csv = Path(cfg["paths"]["phash_inspection_csv"])
@@ -102,49 +104,57 @@ def main() -> None:
     records = discover_kaggle_images(kaggle_root, classes)
     print(f"Found {len(records)} images across Training and Testing.")
 
-    print(f"Computing {phash_size * phash_size}-bit pHashes (grayscale read) ...")
+    print(f"Computing {phash_size * phash_size}-bit pHashes (raw grayscale read) ...")
     hashes = compute_phashes(records, hash_size=phash_size)
 
     print(f"Computing pairwise Hamming distances up to {max_distance} ...")
     counts, pairs_by_dist = collect_pairs_up_to_distance(hashes, max_distance=max_distance)
 
     summary_rows = summarize_candidate_thresholds(
-        n_items=len(records),
+        records=records,
         counts=counts,
         pairs_by_dist=pairs_by_dist,
         max_distance=max_distance,
     )
     write_summary_csv(summary_rows, summary_csv)
 
-    print("\nPair counts per distance and largest cluster size per candidate T:")
+    print("\nPair counts per distance and cluster metrics per candidate T:")
     header = (
-        f"{'T/d':>4} | {'Pairs at d':>10} | {'Cum pairs <=T':>13} | "
-        f"{'Clusters':>8} | {'Dup clusters':>12} | {'Largest cluster':>15}"
+        f"{'T/d':>4} | {'Pairs at d':>10} | {'Cum <=T':>8} | {'Clusters':>8} | "
+        f"{'Dup (>=2)':>9} | {'Cross-fold':>10} | {'Max clus':>8} | {'Max share':>9}"
     )
     print(header)
     print("-" * len(header))
     for row in summary_rows:
         print(
             f"{row['distance_or_T']:>4} | {row['pairs_at_distance']:>10} | "
-            f"{row['cumulative_pairs_le_T']:>13} | {row['num_clusters']:>8} | "
-            f"{row['num_duplicate_clusters']:>12} | {row['largest_cluster_size']:>15}"
+            f"{row['cumulative_pairs_le_T']:>8} | {row['num_clusters']:>8} | "
+            f"{row['num_duplicate_clusters']:>9} | {row['cross_folder_clusters']:>10} | "
+            f"{row['largest_cluster_size']:>8} | {row['largest_cluster_share']:>9.4%}"
         )
 
-    sampled = sample_pairs_for_inspection(
+    base_sampled, extra_by_dist = sample_pairs_for_inspection(
         records=records,
         pairs_by_dist=pairs_by_dist,
         max_distance=max_distance,
         pairs_per_distance=pairs_per_distance,
         seed=seed,
+        extra_pairs_by_distance=extra_pairs_by_distance,
     )
-    write_inspection_csv(sampled, inspection_csv)
-    print(f"\nWrote {len(sampled)} sampled pairs to {inspection_csv}")
+    all_sampled = list(base_sampled)
+    for d in sorted(extra_by_dist):
+        all_sampled.extend(extra_by_dist[d])
+    write_inspection_csv(all_sampled, inspection_csv)
+    print(f"\nWrote {len(all_sampled)} sampled pairs to {inspection_csv}")
     print(f"Wrote distance/cluster summary to {summary_csv}")
 
     for d in range(max_distance + 1):
-        rows_d = [r for r in sampled if int(r["distance"]) == d]
+        rows_d = [r for r in base_sampled if int(r["distance"]) == d]
         out_png = images_dir / f"phash_distance_{d:02d}.png"
         render_contact_sheet(kaggle_root, rows_d, d, out_png)
+    for d, extra_rows in sorted(extra_by_dist.items()):
+        out_png = images_dir / f"phash_distance_{d:02d}_extra.png"
+        render_contact_sheet(kaggle_root, extra_rows, d, out_png)
     print(f"Wrote contact sheets to {images_dir}/ (git-ignored)")
 
 

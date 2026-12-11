@@ -159,14 +159,15 @@ def cluster_from_pairs(n_items: int, pairs: list[tuple[int, int]]) -> list[int]:
 
 
 def summarize_candidate_thresholds(
-    n_items: int,
+    records: list[ImageRecord],
     counts: dict[int, int],
     pairs_by_dist: dict[int, list[tuple[int, int]]],
     max_distance: int,
-) -> list[dict[str, int]]:
-    """Compute pair counts and largest cluster size at each candidate `T = 0..max_distance`."""
+) -> list[dict[str, int | float]]:
+    """Compute pair counts and cluster metrics at each candidate `T = 0..max_distance`."""
+    n_items = len(records)
     uf = UnionFind(n_items)
-    rows: list[dict[str, int]] = []
+    rows: list[dict[str, int | float]] = []
     cumulative_pairs = 0
 
     for t in range(max_distance + 1):
@@ -175,13 +176,17 @@ def summarize_candidate_thresholds(
         cumulative_pairs += counts[t]
 
         cluster_sizes: dict[int, int] = {}
+        cluster_splits: dict[int, set[str]] = {}
         for idx in range(n_items):
             r = uf.find(idx)
             cluster_sizes[r] = cluster_sizes.get(r, 0) + 1
+            cluster_splits.setdefault(r, set()).add(records[idx].original_split)
 
         largest_cluster = max(cluster_sizes.values()) if cluster_sizes else 0
+        largest_share = round(largest_cluster / n_items, 6) if n_items > 0 else 0.0
         n_clusters = len(cluster_sizes)
         n_dup_clusters = sum(1 for sz in cluster_sizes.values() if sz >= 2)
+        n_cross_folder = sum(1 for splits in cluster_splits.values() if len(splits) > 1)
         rows.append(
             {
                 "distance_or_T": t,
@@ -189,10 +194,52 @@ def summarize_candidate_thresholds(
                 "cumulative_pairs_le_T": cumulative_pairs,
                 "num_clusters": n_clusters,
                 "num_duplicate_clusters": n_dup_clusters,
+                "cross_folder_clusters": n_cross_folder,
                 "largest_cluster_size": largest_cluster,
+                "largest_cluster_share": largest_share,
             }
         )
     return rows
+
+
+def _select_balanced_pairs(
+    records: list[ImageRecord],
+    all_pairs: list[tuple[int, int]],
+    count: int,
+    rng: np.random.Generator,
+) -> list[tuple[int, int]]:
+    """Select up to `count` pairs, balancing cross-folder and same-folder pairs."""
+    cross_folder: list[tuple[int, int]] = []
+    same_folder: list[tuple[int, int]] = []
+    for i, j in all_pairs:
+        if records[i].original_split != records[j].original_split:
+            cross_folder.append((i, j))
+        else:
+            same_folder.append((i, j))
+
+    target_cross = count // 2
+    target_same = count - target_cross
+
+    n_cross = min(len(cross_folder), target_cross)
+    n_same = min(len(same_folder), target_same)
+
+    rem = count - (n_cross + n_same)
+    if rem > 0 and len(cross_folder) > n_cross:
+        add = min(rem, len(cross_folder) - n_cross)
+        n_cross += add
+        rem -= add
+    if rem > 0 and len(same_folder) > n_same:
+        add = min(rem, len(same_folder) - n_same)
+        n_same += add
+
+    chosen: list[tuple[int, int]] = []
+    if n_cross > 0:
+        idx_c = rng.choice(len(cross_folder), size=n_cross, replace=False)
+        chosen.extend(cross_folder[int(k)] for k in sorted(idx_c))
+    if n_same > 0:
+        idx_s = rng.choice(len(same_folder), size=n_same, replace=False)
+        chosen.extend(same_folder[int(k)] for k in sorted(idx_s))
+    return chosen
 
 
 def sample_pairs_for_inspection(
@@ -201,50 +248,22 @@ def sample_pairs_for_inspection(
     max_distance: int,
     pairs_per_distance: int,
     seed: int,
-) -> list[dict[str, str | int]]:
-    """Sample up to `pairs_per_distance` pairs per distance, balancing cross/same-folder pairs."""
+    extra_pairs_by_distance: dict[int, int] | None = None,
+) -> tuple[list[dict[str, str | int]], dict[int, list[dict[str, str | int]]]]:
+    """Sample base pairs per distance plus optional extra pairs for specified distances."""
     rng = np.random.default_rng(seed)
-    sampled_rows: list[dict[str, str | int]] = []
+    extra_cfg = extra_pairs_by_distance or {}
+    base_rows: list[dict[str, str | int]] = []
+    extra_rows_by_dist: dict[int, list[dict[str, str | int]]] = {}
 
     for d in range(max_distance + 1):
         all_pairs = pairs_by_dist.get(d, [])
         if not all_pairs:
             continue
 
-        cross_folder: list[tuple[int, int]] = []
-        same_folder: list[tuple[int, int]] = []
-        for i, j in all_pairs:
-            if records[i].original_split != records[j].original_split:
-                cross_folder.append((i, j))
-            else:
-                same_folder.append((i, j))
-
-        target_cross = pairs_per_distance // 2
-        target_same = pairs_per_distance - target_cross
-
-        n_cross = min(len(cross_folder), target_cross)
-        n_same = min(len(same_folder), target_same)
-
-        # Fill any shortfall from the other category so we reach pairs_per_distance if available
-        rem = pairs_per_distance - (n_cross + n_same)
-        if rem > 0 and len(cross_folder) > n_cross:
-            add = min(rem, len(cross_folder) - n_cross)
-            n_cross += add
-            rem -= add
-        if rem > 0 and len(same_folder) > n_same:
-            add = min(rem, len(same_folder) - n_same)
-            n_same += add
-
-        chosen: list[tuple[int, int]] = []
-        if n_cross > 0:
-            idx_c = rng.choice(len(cross_folder), size=n_cross, replace=False)
-            chosen.extend(cross_folder[int(k)] for k in sorted(idx_c))
-        if n_same > 0:
-            idx_s = rng.choice(len(same_folder), size=n_same, replace=False)
-            chosen.extend(same_folder[int(k)] for k in sorted(idx_s))
-
-        for local_idx, (i, j) in enumerate(chosen, start=1):
-            sampled_rows.append(
+        chosen_base = _select_balanced_pairs(records, all_pairs, pairs_per_distance, rng)
+        for local_idx, (i, j) in enumerate(chosen_base, start=1):
+            base_rows.append(
                 {
                     "pair_id": f"d{d:02d}_{local_idx:02d}",
                     "path_a": records[i].relative_path,
@@ -254,7 +273,27 @@ def sample_pairs_for_inspection(
                     "reason": "",
                 }
             )
-    return sampled_rows
+
+        extra_n = int(extra_cfg.get(d, 0))
+        if extra_n > 0:
+            base_set = set(chosen_base)
+            remaining = [p for p in all_pairs if p not in base_set]
+            chosen_extra = _select_balanced_pairs(records, remaining, extra_n, rng)
+            start_idx = len(chosen_base) + 1
+            extra_rows = [
+                {
+                    "pair_id": f"d{d:02d}_{local_idx:02d}",
+                    "path_a": records[i].relative_path,
+                    "path_b": records[j].relative_path,
+                    "distance": d,
+                    "decision": "",
+                    "reason": "",
+                }
+                for local_idx, (i, j) in enumerate(chosen_extra, start=start_idx)
+            ]
+            extra_rows_by_dist[d] = extra_rows
+
+    return base_rows, extra_rows_by_dist
 
 
 def write_inspection_csv(rows: list[dict[str, str | int]], output_path: Path | str) -> None:
@@ -268,7 +307,7 @@ def write_inspection_csv(rows: list[dict[str, str | int]], output_path: Path | s
         writer.writerows(rows)
 
 
-def write_summary_csv(rows: list[dict[str, int]], output_path: Path | str) -> None:
+def write_summary_csv(rows: list[dict[str, int | float]], output_path: Path | str) -> None:
     """Write the per-distance pair counts and candidate-T cluster-size summary CSV."""
     out = Path(output_path)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -278,7 +317,9 @@ def write_summary_csv(rows: list[dict[str, int]], output_path: Path | str) -> No
         "cumulative_pairs_le_T",
         "num_clusters",
         "num_duplicate_clusters",
+        "cross_folder_clusters",
         "largest_cluster_size",
+        "largest_cluster_share",
     ]
     with out.open("w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)

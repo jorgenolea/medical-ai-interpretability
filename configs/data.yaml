@@ -29,6 +29,9 @@ deduplication:
   phash_threshold: null
   inspection_max_distance: 10
   pairs_per_distance: 20
+  extra_pairs_by_distance:
+    4: 45
+    6: 45
 
 splitting:
   seed: 0
